@@ -29,6 +29,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 )
 
@@ -314,12 +315,30 @@ func (s threadUnsafeSet[T]) RemoveAll(i ...T) {
 }
 
 func (s threadUnsafeSet[T]) String() string {
-	items := make([]string, 0, len(s))
-
-	for elem := range s {
-		items = append(items, fmt.Sprintf("%v", elem))
+	if len(s) == 0 {
+		return "Set{}"
 	}
-	return fmt.Sprintf("Set{%s}", strings.Join(items, ", "))
+	var b strings.Builder
+	b.Grow(5 + 8*len(s))
+	b.WriteString("Set{")
+	first := true
+	for elem := range s {
+		if !first {
+			b.WriteString(", ")
+		}
+		first = false
+		switch v := any(elem).(type) {
+		case string:
+			b.WriteString(v)
+		case int:
+			var buf [20]byte
+			b.Write(strconv.AppendInt(buf[:0], int64(v), 10))
+		default:
+			b.WriteString(fmt.Sprint(elem))
+		}
+	}
+	b.WriteByte('}')
+	return b.String()
 }
 
 func (s *threadUnsafeSet[T]) SymmetricDifference(other Set[T]) Set[T] {

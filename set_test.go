@@ -26,7 +26,11 @@ SOFTWARE.
 package mapset
 
 import (
+	"fmt"
 	"math"
+	"sort"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -1695,6 +1699,44 @@ func Test_EmptySetProperties(t *testing.T) {
 
 	if empty.Cardinality() != 0 {
 		t.Error("Cardinality of the empty set is supposed to be zero")
+	}
+}
+
+type stringerInt int
+
+func (i stringerInt) String() string {
+	return "#" + strconv.Itoa(int(i))
+}
+
+func Test_String(t *testing.T) {
+	cases := []struct {
+		set  fmt.Stringer
+		want string
+	}{
+		{NewSet[int](), "Set{}"},
+		{NewThreadUnsafeSet[int](), "Set{}"},
+		{NewSet(-9223372036854775808), "Set{-9223372036854775808}"},
+		{NewThreadUnsafeSet("a b"), "Set{a b}"},
+		{NewThreadUnsafeSet(""), "Set{}"},
+		{NewThreadUnsafeSet(stringerInt(7)), "Set{#7}"},
+		{NewThreadUnsafeSet(2.5), "Set{2.5}"},
+		{NewThreadUnsafeSet[any](nil), "Set{<nil>}"},
+	}
+	for _, c := range cases {
+		if got := c.set.String(); got != c.want {
+			t.Errorf("String() = %q, want %q", got, c.want)
+		}
+	}
+
+	s := NewThreadUnsafeSet(3, 1, 2)
+	got := s.String()
+	if !strings.HasPrefix(got, "Set{") || !strings.HasSuffix(got, "}") {
+		t.Fatalf("String() = %q, want Set{...}", got)
+	}
+	items := strings.Split(got[len("Set{"):len(got)-1], ", ")
+	sort.Strings(items)
+	if strings.Join(items, ",") != "1,2,3" {
+		t.Errorf("String() = %q, want the elements 1, 2 and 3", got)
 	}
 }
 
