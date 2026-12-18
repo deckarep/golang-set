@@ -379,7 +379,10 @@ func (s *threadUnsafeSet[T]) UnmarshalJSON(b []byte) error {
 	if err != nil {
 		return err
 	}
-	s.append(i...)
+	if i != nil {
+		s.Clear()
+		s.append(i...)
+	}
 
 	return nil
 }
