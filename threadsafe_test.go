@@ -766,3 +766,23 @@ func Test_AppendFromDeadlock(t *testing.T) {
 		t.Error("unexpected elements in sets after concurrent AppendFrom")
 	}
 }
+
+func TestUnmarshalJSONReplacesExistingMembers(t *testing.T) {
+	for _, set := range []Set[int]{NewSet(1), NewThreadUnsafeSet(1)} {
+		if err := json.Unmarshal([]byte(`[2,2]`), set); err != nil {
+			t.Fatal(err)
+		}
+		if set.Cardinality() != 1 || !set.Contains(2) {
+			t.Errorf("%T after decoding [2,2]: got %v, want only 2", set, set)
+		}
+		if err := json.Unmarshal([]byte(`null`), set); err != nil || !set.Contains(2) {
+			t.Errorf("null should leave %T unchanged", set)
+		}
+		if err := json.Unmarshal([]byte(`[3,"bad"]`), set); err == nil || !set.Contains(2) || set.Contains(3) {
+			t.Errorf("invalid input should leave %T unchanged", set)
+		}
+		if err := json.Unmarshal([]byte(`[]`), set); err != nil || set.Cardinality() != 0 {
+			t.Errorf("expected empty %T, got %v, error %v", set, set, err)
+		}
+	}
+}
