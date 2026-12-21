@@ -1107,6 +1107,27 @@ func Test_UnsafeSetSymmetricDifference(t *testing.T) {
 	}
 }
 
+func Test_SymmetricDifferenceSubset(t *testing.T) {
+	for name, newSet := range map[string]func(...int) Set[int]{
+		"safe":   NewSet[int],
+		"unsafe": NewThreadUnsafeSet[int],
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, b := newSet(1, 2), newSet(2, 1)
+			diff := a.SymmetricDifference(b)
+			if !diff.IsEmpty() || !diff.Add(3) || a.Contains(3) || b.Contains(3) {
+				t.Error("equal sets should produce a new, writable empty set")
+			}
+
+			b.Append(3, 4)
+			want := newSet(3, 4)
+			assertEqual(a.SymmetricDifference(b), want, t)
+			assertEqual(b.SymmetricDifference(a), want, t)
+			assertEqual(newSet().SymmetricDifference(b), b, t)
+		})
+	}
+}
+
 func Test_SetEqual(t *testing.T) {
 	a := NewSet[int]()
 	b := NewSet[int]()
