@@ -325,12 +325,27 @@ func (s threadUnsafeSet[T]) String() string {
 func (s *threadUnsafeSet[T]) SymmetricDifference(other Set[T]) Set[T] {
 	o := other.(*threadUnsafeSet[T])
 
-	// maximum number of elements is the sum of s and o cardinalities (when s and o are disjoint)
-	n := s.Cardinality() + o.Cardinality()
-	sd := make(threadUnsafeSet[T], n)
+	// Scan the smaller set first so we can detect a subset in either order.
+	if s.Cardinality() > o.Cardinality() {
+		s, o = o, s
+	}
+
+	var sd *threadUnsafeSet[T]
 	for elem := range *s {
 		if !o.contains(elem) {
+			if sd == nil {
+				sd = newThreadUnsafeSetWithSize[T](s.Cardinality() + o.Cardinality())
+			}
 			sd.add(elem)
+		}
+	}
+
+	// If all of s is in o, we know exactly how many elements remain.
+	if sd == nil {
+		n := o.Cardinality() - s.Cardinality()
+		sd = newThreadUnsafeSetWithSize[T](n)
+		if n == 0 {
+			return sd
 		}
 	}
 	for elem := range *o {
@@ -338,7 +353,7 @@ func (s *threadUnsafeSet[T]) SymmetricDifference(other Set[T]) Set[T] {
 			sd.add(elem)
 		}
 	}
-	return &sd
+	return sd
 }
 
 func (s threadUnsafeSet[T]) ToSlice() []T {

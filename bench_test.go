@@ -298,6 +298,28 @@ func BenchmarkSymmetricDifference(b *testing.B) {
 	}
 }
 
+func BenchmarkSymmetricDifferenceSubset(b *testing.B) {
+	for _, c := range buildBenchCases(4, 65536) {
+		s, t := buildRandomSet(0, c.safe), buildRandomSet(0, c.safe)
+		for i := 0; i < c.n; i++ {
+			s.Add(i)
+			t.Add(i)
+		}
+
+		b.Run("Equal/"+buildCaseName(c.n, c.safe), func(b *testing.B) {
+			for b.Loop() {
+				_ = s.SymmetricDifference(t)
+			}
+		})
+		t.Add(-1)
+		b.Run("Subset/"+buildCaseName(c.n, c.safe), func(b *testing.B) {
+			for b.Loop() {
+				_ = s.SymmetricDifference(t)
+			}
+		})
+	}
+}
+
 func BenchmarkUnion(b *testing.B) {
 	for _, c := range buildBenchCases(1, 10, 100) {
 		s := buildRandomSet(c.n, c.safe)
