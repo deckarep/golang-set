@@ -29,6 +29,7 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -374,8 +375,7 @@ func (s threadUnsafeSet[T]) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON recreates a set from a JSON array, it only decodes
 // primitive types. Numbers are decoded as json.Number.
 func (s *threadUnsafeSet[T]) UnmarshalJSON(b []byte) error {
-	var i []T
-	err := json.Unmarshal(b, &i)
+	i, err := decodeElements[T](b)
 	if err != nil {
 		return err
 	}
@@ -406,12 +406,27 @@ func (s *threadUnsafeSet[T]) Scan(src any) error {
 		return fmt.Errorf("mapset: cannot scan %T into Set", src)
 	}
 
-	var values []T
-	if err := json.Unmarshal(data, &values); err != nil {
+	values, err := decodeElements[T](data)
+	if err != nil {
 		return err
 	}
 
 	s.Clear()
 	s.append(values...)
 	return nil
+}
+
+func decodeElements[T comparable](data []byte) ([]T, error) {
+	var values []T
+	if err := json.Unmarshal(data, &values); err != nil {
+		return nil, err
+	}
+	// An interface can hold a decoded map or slice. Check every element
+	// before changing the set so a bad entry cannot leave a partial update.
+	for i := range values {
+		if !reflect.ValueOf(&values[i]).Elem().Comparable() {
+			return nil, fmt.Errorf("mapset: element %d cannot be used as a map key", i)
+		}
+	}
+	return values, nil
 }
