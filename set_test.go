@@ -31,6 +31,23 @@ import (
 	"time"
 )
 
+func TestNonComparableJSONElements(t *testing.T) {
+	for _, s := range []Set[any]{NewSet[any]("old"), NewThreadUnsafeSet[any]("old")} {
+		if err := s.UnmarshalJSON([]byte(`["new",{}]`)); err == nil {
+			t.Fatal("expected an error for an object")
+		}
+		if err := s.(interface{ Scan(any) error }).Scan(`["new",[]]`); err == nil {
+			t.Fatal("expected an error for an array")
+		}
+		if s.Cardinality() != 1 || !s.Contains("old") {
+			t.Fatalf("failed decode changed the set: %v", s)
+		}
+		if err := s.UnmarshalJSON([]byte(`[null]`)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func makeSetInt(ints []int) Set[int] {
 	s := NewSet[int]()
 	for _, i := range ints {
