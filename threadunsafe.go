@@ -29,6 +29,8 @@ import (
 	"database/sql/driver"
 	"encoding/json"
 	"fmt"
+	"math"
+	"reflect"
 	"strings"
 )
 
@@ -55,7 +57,66 @@ func (s *threadUnsafeSet[T]) Add(v T) bool {
 
 // private version of Add which doesn't return a value
 func (s *threadUnsafeSet[T]) add(v T) {
+	// A map happily stores NaN keys, but no lookup can ever find them
+	// (NaN != NaN), so without this check every Add of NaN would insert
+	// another unreachable entry.
+	if isNaNValue(v) && s.contains(v) {
+		return
+	}
 	(*s)[v] = struct{}{}
+}
+
+// isNaNValue reports whether v is unequal to itself, which for comparable
+// values only happens when v is, or contains, a NaN.
+func isNaNValue[T comparable](v T) bool {
+	return v != v
+}
+
+// equalWithNaN is == with NaN treated as equal to NaN, including NaNs
+// nested inside structs, arrays, complex numbers and interfaces.
+func equalWithNaN[T comparable](a, b T) bool {
+	if a == b {
+		return true
+	}
+	return deepEqualWithNaN(reflect.ValueOf(a), reflect.ValueOf(b))
+}
+
+func deepEqualWithNaN(a, b reflect.Value) bool {
+	if !a.IsValid() || !b.IsValid() {
+		return a.IsValid() == b.IsValid()
+	}
+	if a.Type() != b.Type() {
+		return false
+	}
+	switch a.Kind() {
+	case reflect.Float32, reflect.Float64:
+		return math.IsNaN(a.Float()) && math.IsNaN(b.Float())
+	case reflect.Complex64, reflect.Complex128:
+		ac, bc := a.Complex(), b.Complex()
+		return (real(ac) == real(bc) || (math.IsNaN(real(ac)) && math.IsNaN(real(bc)))) &&
+			(imag(ac) == imag(bc) || (math.IsNaN(imag(ac)) && math.IsNaN(imag(bc))))
+	case reflect.Struct:
+		for i := 0; i < a.NumField(); i++ {
+			if !deepEqualWithNaN(a.Field(i), b.Field(i)) {
+				return false
+			}
+		}
+		return true
+	case reflect.Array:
+		for i := 0; i < a.Len(); i++ {
+			if !deepEqualWithNaN(a.Index(i), b.Index(i)) {
+				return false
+			}
+		}
+		return true
+	case reflect.Interface:
+		if a.IsNil() || b.IsNil() {
+			return a.IsNil() && b.IsNil()
+		}
+		return deepEqualWithNaN(a.Elem(), b.Elem())
+	default:
+		return a.Interface() == b.Interface()
+	}
 }
 
 func (s *threadUnsafeSet[T]) Append(vs ...T) int {
@@ -139,7 +200,19 @@ func (s *threadUnsafeSet[T]) ContainsAnyElement(other Set[T]) bool {
 // private version of Contains for a single element v
 func (s *threadUnsafeSet[T]) contains(v T) (ok bool) {
 	_, found := (*s)[v]
-	return found
+	if found {
+		return true
+	}
+	// Map lookups can never find a NaN key, so fall back to a scan.
+	// This only runs for NaN-like values; ordinary lookups stay O(1).
+	if isNaNValue(v) {
+		for elem := range *s {
+			if equalWithNaN(elem, v) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (s *threadUnsafeSet[T]) Difference(other Set[T]) Set[T] {
@@ -276,7 +349,7 @@ func (s *threadUnsafeSet[T]) Iterator() *Iterator[T] {
 // if set is already empty
 func (s *threadUnsafeSet[T]) Pop() (v T, ok bool) {
 	for item := range *s {
-		delete(*s, item)
+		s.remove(item)
 		return item, true
 	}
 	return v, false
@@ -296,20 +369,44 @@ func (s *threadUnsafeSet[T]) PopN(n int) (items []T, count int) {
 		if count >= n {
 			break
 		}
-		delete(*s, item)
 		items = append(items, item)
 		count++
+	}
+	for _, item := range items {
+		s.remove(item)
 	}
 	return items, count
 }
 
-func (s threadUnsafeSet[T]) Remove(v T) {
-	delete(s, v)
+// remove deletes a single occurrence of v. delete cannot remove a NaN
+// key, so NaN-like values are removed by rebuilding the map without
+// the first matching entry.
+func (s *threadUnsafeSet[T]) remove(v T) {
+	if !isNaNValue(v) {
+		delete(*s, v)
+		return
+	}
+	rebuilt := make(threadUnsafeSet[T], len(*s))
+	removed := false
+	for elem := range *s {
+		if !removed && equalWithNaN(elem, v) {
+			removed = true
+			continue
+		}
+		rebuilt[elem] = struct{}{}
+	}
+	if removed {
+		*s = rebuilt
+	}
 }
 
-func (s threadUnsafeSet[T]) RemoveAll(i ...T) {
+func (s *threadUnsafeSet[T]) Remove(v T) {
+	s.remove(v)
+}
+
+func (s *threadUnsafeSet[T]) RemoveAll(i ...T) {
 	for _, elem := range i {
-		delete(s, elem)
+		s.remove(elem)
 	}
 }
 

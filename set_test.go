@@ -516,6 +516,55 @@ func Test_ClearSetWithNaN(t *testing.T) {
 	}
 }
 
+func Test_NaNMembershipAndRemoval(t *testing.T) {
+	for name, set := range map[string]Set[float64]{
+		"safe":   NewSet(math.NaN(), 1.0),
+		"unsafe": NewThreadUnsafeSet(math.NaN(), 1.0),
+	} {
+		t.Run(name, func(t *testing.T) {
+			if !set.Contains(math.NaN()) || !set.ContainsOne(math.NaN()) {
+				t.Error("set containing NaN should report Contains(NaN)")
+			}
+			if set.Add(math.NaN()) {
+				t.Error("adding NaN already in the set should report no addition")
+			}
+			if got := set.Cardinality(); got != 2 {
+				t.Fatalf("duplicate NaN changed cardinality to %d, want 2", got)
+			}
+			if !set.Equal(set.Clone()) {
+				t.Error("set containing NaN should equal its clone")
+			}
+			if !set.IsSubset(set.Clone()) || set.IsDisjoint(set.Clone()) {
+				t.Error("set containing NaN should be a subset of, and not disjoint from, its clone")
+			}
+			if got := set.Intersect(set.Clone()).Cardinality(); got != 2 {
+				t.Errorf("intersecting NaN set with its clone gave %d elements, want 2", got)
+			}
+			if got := set.Difference(set.Clone()).Cardinality(); got != 0 {
+				t.Errorf("difference of NaN set with its clone gave %d elements, want 0", got)
+			}
+			if got := set.Union(set.Clone()).Cardinality(); got != 2 {
+				t.Errorf("union of NaN set with its clone gave %d elements, want 2", got)
+			}
+			set.Remove(math.NaN())
+			if set.Contains(math.NaN()) || set.Cardinality() != 1 || !set.Contains(1.0) {
+				t.Errorf("Remove(NaN) left cardinality %d, want only 1.0 remaining", set.Cardinality())
+			}
+		})
+	}
+}
+
+func Test_PopNaN(t *testing.T) {
+	set := NewSet(math.NaN())
+	v, ok := set.Pop()
+	if !ok || !math.IsNaN(v) {
+		t.Fatalf("Pop() = %v, %v; want NaN, true", v, ok)
+	}
+	if got := set.Cardinality(); got != 0 {
+		t.Fatalf("Pop left %d elements in the set, want 0", got)
+	}
+}
+
 func Test_CardinalitySet(t *testing.T) {
 	a := NewSet[int]()
 
