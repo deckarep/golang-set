@@ -213,7 +213,7 @@ func (t *threadSafeSet[T]) Clear() {
 
 func (t *threadSafeSet[T]) Remove(v T) {
 	t.Lock()
-	delete(*t.uss, v)
+	t.uss.Remove(v)
 	t.Unlock()
 }
 
