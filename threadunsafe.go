@@ -72,7 +72,10 @@ func (s *threadUnsafeSet[T]) append(vs ...T) {
 }
 
 func (s *threadUnsafeSet[T]) AppendFrom(other Set[T]) int {
-	o := other.(*threadUnsafeSet[T])
+	o, ok := other.(*threadUnsafeSet[T])
+	if !ok {
+		return s.Append(other.ToSlice()...)
+	}
 
 	prevLen := s.Cardinality()
 	for elem := range *o {

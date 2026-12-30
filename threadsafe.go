@@ -56,17 +56,11 @@ func (t *threadSafeSet[T]) Append(v ...T) int {
 }
 
 func (t *threadSafeSet[T]) AppendFrom(other Set[T]) int {
-	o := other.(*threadSafeSet[T])
-	if t == o {
+	if t == other {
 		return 0
 	}
 
-	elems := o.ToSlice()
-
-	t.Lock()
-	defer t.Unlock()
-
-	return t.uss.Append(elems...)
+	return t.Append(other.ToSlice()...)
 }
 
 func (t *threadSafeSet[T]) Contains(v ...T) bool {
