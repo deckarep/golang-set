@@ -178,6 +178,30 @@ func Test_AppendFrom(t *testing.T) {
 	}
 }
 
+func Test_AppendFromMixedSets(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dst  Set[int]
+		src  Set[int]
+	}{
+		{"safe destination", NewSet(1, 2), NewThreadUnsafeSet(2, 3, 4)},
+		{"unsafe destination", NewThreadUnsafeSet(1, 2), NewSet(2, 3, 4)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := tc.src.Clone()
+			if added := tc.dst.AppendFrom(tc.src); added != 2 {
+				t.Errorf("AppendFrom added %d elements, want 2", added)
+			}
+			if tc.dst.Cardinality() != 4 || !tc.dst.Contains(1, 2, 3, 4) {
+				t.Errorf("unexpected destination after AppendFrom: %v", tc.dst)
+			}
+			if !tc.src.Equal(before) {
+				t.Error("AppendFrom changed the source set")
+			}
+		})
+	}
+}
+
 func Test_AppendFromSelf(t *testing.T) {
 	for name, set := range map[string]Set[int]{
 		"safe empty":       NewSet[int](),
