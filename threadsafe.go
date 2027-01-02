@@ -279,8 +279,8 @@ func (t *threadSafeSet[T]) Iterator() *Iterator[T] {
 			case ch <- elem:
 			}
 		}
-		close(ch)
 		t.RUnlock()
+		close(ch)
 	}()
 
 	return iterator
