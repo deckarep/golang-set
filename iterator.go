@@ -25,22 +25,25 @@ SOFTWARE.
 
 package mapset
 
+import "sync"
+
 // Iterator defines an iterator over a Set, its C channel can be used to range over the Set's
 // elements.
 type Iterator[T comparable] struct {
-	C    <-chan T
-	stop chan struct{}
+	C        <-chan T
+	stop     chan struct{}
+	stopOnce sync.Once
 }
 
 // Stop stops the Iterator, no further elements will be received on C, C will be closed.
 func (i *Iterator[T]) Stop() {
-	// Allows for Stop() to be called multiple times
-	// (close() panics when called on already closed channel)
-	defer func() {
-		recover()
-	}()
+	if i == nil || i.stop == nil {
+		return
+	}
 
-	close(i.stop)
+	i.stopOnce.Do(func() {
+		close(i.stop)
+	})
 
 	// Exhaust any remaining elements.
 	for range i.C {
